@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2457a6">
+<title>お手伝い記録ルーレット</title>
+<style>
+:root{--blue:#2457a6;--pale:#eef4ff;--ink:#243047;--muted:#68758a}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#f4f7fc}
+.app{max-width:950px;margin:auto}
+h1{text-align:center;margin:8px 0 5px;font-size:clamp(1.5rem,5vw,2.2rem)}
+.sub{text-align:center;color:var(--muted);margin:0 0 22px}
+.people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.person,.panel{background:white;border-radius:18px;padding:18px;box-shadow:0 5px 20px #1e3a5f12}
+.person h2{margin:0 0 12px;font-size:1.2rem}
+input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit}
+.field-label{display:block;font-size:.9rem;font-weight:700;margin:12px 0 6px}
+.total{margin:14px 0 4px;color:var(--muted)}
+.money{font-size:2rem;font-weight:800;color:var(--blue)}
+.wheel{width:170px;height:170px;border-radius:50%;margin:18px auto;display:grid;place-items:center;background:conic-gradient(#f7c948 0 60deg,#5eb6e4 60deg 120deg,#82c98a 120deg 180deg,#f08d80 180deg 240deg,#a995e8 240deg 300deg,#f2a65a 300deg 360deg);border:7px solid white;outline:2px solid #d7dfec;transition:transform 1s cubic-bezier(.15,.7,.15,1)}
+.wheel span{width:92px;height:92px;border-radius:50%;background:white;display:grid;place-items:center;font-size:2.3rem;font-weight:900;box-shadow:0 2px 8px #0002}
+button{border:0;border-radius:10px;padding:10px 13px;font:inherit;font-weight:700;cursor:pointer}
+.spin{display:block;width:100%;padding:13px 16px;color:white;background:var(--blue);margin-top:8px}
+.spin:disabled{background:#aab4c4;cursor:not-allowed}
+.status{min-height:44px;text-align:center;font-weight:700;margin:8px 0}
+.panel{margin-top:18px}
+.panel h2{margin:0 0 12px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.secondary{background:var(--pale);color:var(--blue)}
+.danger{background:#fff0f0;color:#b42318}
+.history{width:100%;border-collapse:collapse;font-size:.92rem}
+.history th,.history td{padding:9px 7px;border-bottom:1px solid #e8edf4;text-align:left;vertical-align:middle}
+.history th{color:var(--muted)}
+.delete-one{padding:7px 10px;background:#fff0f0;color:#b42318;font-size:.82rem}
+.empty{color:var(--muted);text-align:center;padding:18px}
+.note{color:var(--muted);font-size:.86rem;line-height:1.6}
+@media(max-width:620px){body{padding:12px}.people{grid-template-columns:1fr}.person{padding:15px}.wheel{width:150px;height:150px}.history{font-size:.83rem}.history th,.history td{padding:8px 5px}}
+</style>
+</head>
+<body>
+<main class="app">
+<h1>🎯 お手伝い記録ルーレット</h1>
+<p class="sub">お手伝いをしたら、内容を書いて今日のルーレットにチャレンジ！</p>
+<section class="people" id="people"></section>
+<section class="panel">
+<h2>📒 記録一覧</h2>
+<div class="toolbar">
+<button class="secondary" id="csv">記録をCSV保存</button>
+<button class="secondary" id="resetToday">今日の記録を取り消す</button>
+<button class="danger" id="clearAll">全記録を削除</button>
+</div>
+<div id="history"></div>
+<p class="note">※ 金額は「出た目 × 10円」です（1＝10円、6＝60円）。記録はこの端末のブラウザに保存されます。個別の「削除」ボタンで1件ずつ消せます。</p>
+</section>
+</main>
+<script>
+(() => {
+const KEY='otetsudaiRoulette_v1';
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const blank=()=>({names:['1人目','2人目'],records:[]});
+let data;
+try{data=JSON.parse(localStorage.getItem(KEY))||blank()}catch{data=blank()}
+if(!Array.isArray(data.names)||data.names.length!==2)data.names=blank().names;
+if(!Array.isArray(data.records))data.records=[];
+data.records=data.records.map(r=>({...r,task:r.task||''}));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data));return true}catch(e){alert('保存できませんでした。ブラウザの保存容量や設定を確認してください。');return false}};
+const yen=n=>`${Number(n).toLocaleString('ja-JP')}円`;
+const escaped=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hasSpun=i=>data.records.some(r=>r.date===today()&&r.person===i);
+function render(){
+const root=document.getElementById('people');
+root.innerHTML=data.names.map((name,i)=>{
+const records=data.records.filter(r=>r.person===i);
+const total=records.reduce((sum,r)=>sum+Number(r.amount||0),0);
+const done=hasSpun(i);
+const todays=data.records.find(r=>r.date===today()&&r.person===i);
+return `<article class="person">
+<h2>👤 ${i+1}人目</h2>
+<label class="field-label" for="name${i}">名前</label>
+<input id="name${i}" data-name="${i}" maxlength="20" value="${escaped(name)}" placeholder="名前を入力">
+<label class="field-label" for="task${i}">今日のお手伝い内容</label>
+<input id="task${i}" data-task="${i}" maxlength="100" placeholder="例：お皿洗い、そうじ、洗濯物たたみ">
+<div class="total">これまでの合計</div><div class="money">${yen(total)}</div>
+<div class="wheel" id="wheel${i}"><span id="number${i}">${todays?Number(todays.number):'?'}</span></div>
+<div class="status" id="status${i}">${done?'今日はチャレンジ済み！':'今日の運だめし！'}</div>
+<button class="spin" data-spin="${i}" ${done?'disabled':''}>${done?'今日はもう回せません':'ルーレットを回す！'}</button>
+</article>`;
+}).join('');
+root.querySelectorAll('[data-name]').forEach(el=>el.addEventListener('change',e=>{
+const i=Number(e.target.dataset.name);data.names[i]=e.target.value.trim()||`${i+1}人目`;
+data.records.forEach(r=>{if(r.person===i&&r.date===today())r.name=data.names[i]});save();render();
+}));
+root.querySelectorAll('[data-spin]').forEach(btn=>btn.addEventListener('click',()=>spin(Number(btn.dataset.spin))));
+renderHistory();
+}
+function spin(i){
+if(hasSpun(i))return;
+const taskInput=document.querySelector(`[data-task="${i}"]`);
+const task=taskInput.value.trim();
+if(!task){alert('先に「今日のお手伝い内容」を入力してね！');taskInput.focus();return}
+const btn=document.querySelector(`[data-spin="${i}"]`);btn.disabled=true;
+const wheel=document.getElementById(`wheel${i}`);
+const number=document.getElementById(`number${i}`);
+const result=Math.floor(Math.random()*6)+1;
+const rotations=5+Math.floor(Math.random()*4);
+wheel.style.transform=`rotate(${rotations*360+result*60}deg)`;
+let ticks=0;
+const timer=setInterval(()=>{
+number.textContent=Math.floor(Math.random()*6)+1;
+if(++ticks>=12){
+clearInterval(timer);
+number.textContent=result;
+const amount=result*10;
+data.records.push({date:today(),person:i,name:data.names[i],task,number:result,amount});
+save();
+document.getElementById(`status${i}`).textContent=`🎉 ${result}！ ${yen(amount)} ゲット！`;
+btn.textContent='今日はもう回せません';
+taskInput.disabled=true;
+renderHistory();
+}
+},85);
+}
+function renderHistory(){
+const host=document.getElementById('history');
+const rows=data.records.map((r,index)=>({...r,_index:index})).sort((a,b)=>b.date.localeCompare(a.date)||b._index-a._index);
+if(!rows.length){host.innerHTML='<div class="empty">まだ記録はありません。</div>';return}
+host.innerHTML=`<div style="overflow-x:auto"><table class="history"><thead><tr><th>日付</th><th>名前</th><th>お手伝い内容</th><th>出た目</th><th>金額</th><th>操作</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escaped(r.date)}</td><td>${escaped(r.name)}</td><td>${escaped(r.task||'')}</td><td>${Number(r.number)}</td><td>${yen(r.amount)}</td><td><button class="delete-one" data-delete="${r._index}">削除</button></td></tr>`).join('')}</tbody></table></div>`;
+host.querySelectorAll('[data-delete]').forEach(btn=>btn.addEventListener('click',()=>{
+const index=Number(btn.dataset.delete);
+const record=data.records[index];
+if(!record)return;
+if(!confirm(`${record.name}さんの「${record.task||'お手伝い記録'}」を削除しますか？`))return;
+data.records.splice(index,1);save();render();
+}));
+}
+document.getElementById('csv').addEventListener('click',()=>{
+const lines=[['日付','名前','お手伝い内容','出た目','金額'],...data.records.map(r=>[r.date,r.name,r.task||'',r.number,r.amount])];
+const csv='\uFEFF'+lines.map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+const a=document.createElement('a');a.href=url;a.download='お手伝い記録.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+document.getElementById('resetToday').addEventListener('click',()=>{
+if(!confirm('今日の2人分の記録を取り消しますか？'))return;
+data.records=data.records.filter(r=>r.date!==today());save();render();
+});
+document.getElementById('clearAll').addEventListener('click',()=>{
+if(!confirm('名前とすべての記録を削除します。この操作は元に戻せません。よろしいですか？'))return;
+data=blank();save();render();
+});
+render();
+})();
+</script>
+</body>
+</html>
